@@ -97,6 +97,9 @@ Google discontinued Google-hosted `projects/sdm-prod/topics/...` topics on Novem
        --project="<YOUR_GCP_PROJECT_ID>" \
        --topic="projects/<YOUR_GCP_PROJECT_ID>/topics/nest-armwrestle-events" \
        --push-endpoint="https://<your-worker>.workers.dev/webhooks/pubsub?token=<PUBSUB_VERIFICATION_TOKEN>" \
+       --message-retention-duration=10m \
+       --min-retry-delay=10s \
+       --max-retry-delay=600s \
        --quiet
      ```
 

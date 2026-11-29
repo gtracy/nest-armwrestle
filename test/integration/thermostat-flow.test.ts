@@ -660,4 +660,100 @@ describe("ThermostatMonitorDO & Worker end-to-end integration (workerd)", () => 
 		expect(body.to).toBe("owner@example.com");
 		expect(body.messageId).toBeTruthy();
 	});
+
+	it("14. Authenticated POST /webhooks/pubsub acknowledges permanent malformed/unsupported payloads with HTTP 200 to prevent Pub/Sub NACK retry loops", async () => {
+		const authHeaders = {
+			"Content-Type": "application/json",
+			"X-PubSub-Token": PUBSUB_TOKEN,
+		};
+
+		// 1. Malformed JSON body
+		const badJsonRes = await exports.default.fetch("https://worker.test/webhooks/pubsub", {
+			method: "POST",
+			headers: authHeaders,
+			body: "{not-valid-json",
+		});
+		expect(badJsonRes.status).toBe(200);
+		expect(await badJsonRes.json()).toEqual({
+			ok: true,
+			action: "ignored",
+			reason: "invalid_json_body",
+		});
+
+		// 2. Invalid Pub/Sub push envelope (empty message.data)
+		const badEnvelopeRes = await exports.default.fetch("https://worker.test/webhooks/pubsub", {
+			method: "POST",
+			headers: authHeaders,
+			body: JSON.stringify({
+				message: { data: "", messageId: "msg-empty-data" },
+			}),
+		});
+		expect(badEnvelopeRes.status).toBe(200);
+		expect(await badEnvelopeRes.json()).toEqual({
+			ok: true,
+			action: "ignored",
+			reason: "invalid_pubsub_envelope",
+		});
+
+		// 3. Invalid base64 inside message.data
+		const badBase64Res = await exports.default.fetch("https://worker.test/webhooks/pubsub", {
+			method: "POST",
+			headers: authHeaders,
+			body: JSON.stringify({
+				message: { data: "!!!not-base64!!!", messageId: "msg-bad-base64" },
+				subscription: "projects/test-gcp/subscriptions/nest-push",
+			}),
+		});
+		expect(badBase64Res.status).toBe(200);
+		expect(await badBase64Res.json()).toEqual({
+			ok: true,
+			action: "ignored",
+			reason: "invalid_sdm_event",
+		});
+
+		// 4. Unsupported SDM enum value (schema mismatch)
+		const unsupportedSdmPayload = {
+			eventId: "evt-unknown-enum",
+			timestamp: "2026-11-28T20:00:00.000Z",
+			resourceUpdate: {
+				name: DEVICE_NAME,
+				traits: {
+					"sdm.devices.traits.ThermostatMode": {
+						mode: "FUTURE_UNKNOWN_MODE",
+					},
+				},
+			},
+		};
+		const badSchemaRes = await exports.default.fetch("https://worker.test/webhooks/pubsub", {
+			method: "POST",
+			headers: authHeaders,
+			body: JSON.stringify({
+				message: {
+					data: encodeUtf8Base64(JSON.stringify(unsupportedSdmPayload)),
+					messageId: "msg-unknown-enum",
+				},
+				subscription: "projects/test-gcp/subscriptions/nest-push",
+			}),
+		});
+		expect(badSchemaRes.status).toBe(200);
+		expect(await badSchemaRes.json()).toEqual({
+			ok: true,
+			action: "ignored",
+			reason: "invalid_sdm_event",
+		});
+
+		// Ensure malformed payloads without auth still fail closed with 401
+		const unauthBadJsonRes = await exports.default.fetch("https://worker.test/webhooks/pubsub", {
+			method: "POST",
+			headers: { "Content-Type": "application/json" },
+			body: "{not-valid-json",
+		});
+		expect(unauthBadJsonRes.status).toBe(401);
+
+		// Ensure no DO alarm or pending reset was created
+		const stub = env.THERMOSTAT_MONITOR.getByName(DEVICE_ID);
+		expect(await runDurableObjectAlarm(stub)).toBe(false);
+		const status = await stub.getStatus();
+		expect(status.pendingReset).toBeNull();
+	});
 });

@@ -82,24 +82,38 @@ export default {
 				return Response.json({ error: "Unauthorized", reason: authResult.reason }, { status: 401 });
 			}
 
+			// Once authenticated, acknowledge permanently malformed or unsupported payloads with
+			// HTTP 200 so GCP Pub/Sub Push does not treat HTTP 400 as a retryable NACK loop.
 			let rawBody: unknown;
 			try {
 				rawBody = await request.json();
 			} catch (err) {
 				logger.warn(
-					{ err: err instanceof Error ? err.message : String(err) },
-					"Invalid JSON body on Pub/Sub webhook",
+					{
+						reason: "invalid_json_body",
+						err: err instanceof Error ? err.message : String(err),
+					},
+					"Ignoring permanently malformed JSON body on Pub/Sub webhook",
 				);
-				return Response.json({ error: "Invalid JSON body" }, { status: 400 });
+				return Response.json(
+					{ ok: true, action: "ignored", reason: "invalid_json_body" },
+					{ status: 200 },
+				);
 			}
 
 			const parsedEnvelope = PubSubPushEnvelopeSchema.safeParse(rawBody);
 			if (!parsedEnvelope.success) {
 				logger.warn(
-					{ issues: parsedEnvelope.error.issues },
-					"Pub/Sub push envelope failed schema validation",
+					{
+						reason: "invalid_pubsub_envelope",
+						issues: parsedEnvelope.error.issues,
+					},
+					"Ignoring Pub/Sub push envelope that failed schema validation",
 				);
-				return Response.json({ error: "Invalid Pub/Sub envelope" }, { status: 400 });
+				return Response.json(
+					{ ok: true, action: "ignored", reason: "invalid_pubsub_envelope" },
+					{ status: 200 },
+				);
 			}
 
 			let event: ReturnType<typeof decodePubSubEvent>;
@@ -107,10 +121,18 @@ export default {
 				event = decodePubSubEvent(parsedEnvelope.data);
 			} catch (err) {
 				logger.warn(
-					{ err: err instanceof Error ? err.message : String(err) },
-					"Failed to decode SDM Pub/Sub event payload",
+					{
+						reason: "invalid_sdm_event",
+						messageId: parsedEnvelope.data.message.messageId,
+						subscription: parsedEnvelope.data.subscription,
+						err: err instanceof Error ? err.message : String(err),
+					},
+					"Ignoring malformed or unsupported SDM Pub/Sub event payload",
 				);
-				return Response.json({ error: "Invalid SDM event payload" }, { status: 400 });
+				return Response.json(
+					{ ok: true, action: "ignored", reason: "invalid_sdm_event" },
+					{ status: 200 },
+				);
 			}
 
 			if (!event.resourceUpdate) {

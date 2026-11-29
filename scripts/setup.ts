@@ -315,7 +315,9 @@ function printPubSubInstructions(params: {
 		console.log("   gcloud pubsub subscriptions create nest-armwrestle-push \\");
 		console.log(`     --project="${gcpProject}" \\`);
 		console.log(`     --topic="${fullTopic}" \\`);
-		console.log(`     --push-endpoint="${pushEndpoint}" --quiet\n`);
+		console.log(`     --push-endpoint="${pushEndpoint}" \\`);
+		console.log("     --message-retention-duration=10m \\");
+		console.log("     --min-retry-delay=10s --max-retry-delay=600s --quiet\n");
 	} else {
 		console.log("4. Create an authenticated Push Subscription (Hardened OIDC JWT):");
 		console.log("   In GCP Console -> Pub/Sub -> Subscriptions -> Create Subscription:");
@@ -331,7 +333,9 @@ function printPubSubInstructions(params: {
 		console.log(`     --topic="${fullTopic}" \\`);
 		console.log(`     --push-endpoint="${baseWebhook}" \\`);
 		console.log(`     --push-auth-service-account="${params.serviceAccountEmail}" \\`);
-		console.log(`     --push-auth-token-audience="${baseWebhook}" --quiet\n`);
+		console.log(`     --push-auth-token-audience="${baseWebhook}" \\`);
+		console.log("     --message-retention-duration=10m \\");
+		console.log("     --min-retry-delay=10s --max-retry-delay=600s --quiet\n");
 	}
 
 	console.log(
