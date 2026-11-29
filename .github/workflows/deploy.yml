@@ -93,21 +93,36 @@ jobs:
     name: Post-deploy smoke tests
     needs: deploy
     runs-on: ubuntu-latest
-    if: ${{ vars.WORKER_URL != '' || secrets.WORKER_URL != '' }}
     steps:
+      - name: Check smoke test configuration
+        id: config
+        env:
+          WORKER_URL: ${{ vars.WORKER_URL || secrets.WORKER_URL }}
+        run: |
+          if [ -z "$WORKER_URL" ]; then
+            echo "::notice::Skipping post-deploy smoke tests because WORKER_URL is not set in repository variables or secrets."
+            echo "configured=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "configured=true" >> "$GITHUB_OUTPUT"
+          fi
+
       - name: Checkout repository
+        if: steps.config.outputs.configured == 'true'
         uses: actions/checkout@v4
 
       - name: Setup Node.js
+        if: steps.config.outputs.configured == 'true'
         uses: actions/setup-node@v4
         with:
           node-version: 24
           cache: npm
 
       - name: Install dependencies
+        if: steps.config.outputs.configured == 'true'
         run: npm ci
 
       - name: Run live smoke tests
+        if: steps.config.outputs.configured == 'true'
         env:
           CI: "true"
           WORKER_URL: ${{ vars.WORKER_URL || secrets.WORKER_URL }}
