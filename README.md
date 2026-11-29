@@ -64,12 +64,43 @@ The resumable wizard handles the rest automatically:
 
 > **Even before connecting Pub/Sub**, the built-in 5-minute Cron Trigger fallback monitors your thermostat automatically. Connecting Pub/Sub upgrades detection to sub-second real-time events.
 
-### 4. Connect Real-Time Events (GCP Pub/Sub Push)
+### 4. Connect Real-Time Events (Self-Hosted GCP Pub/Sub Push)
 
-1. In the [Device Access Console](https://console.nest.google.com/device-access/), open your project and click **Enable** under **Events** to get your Pub/Sub Topic.
-2. Create a **Push Subscription** using the exact URL or `gcloud` command printed at the end of `npm run setup`:
-   - **Quick Start (default):** Push endpoint `https://<worker>.workers.dev/webhooks/pubsub?token=<PUBSUB_VERIFICATION_TOKEN>` — zero GCP IAM setup required.
-   - **Hardened OIDC (optional):** Re-run `npm run setup` and choose Hardened OIDC to verify Google-signed RS256 OIDC JWTs via a dedicated GCP push service account.
+Google discontinued Google-hosted `projects/sdm-prod/topics/...` topics on November 30, 2026. Create a **self-hosted Pub/Sub topic** inside your own GCP project (a home thermostat sends a few KB/month, well within GCP Pub/Sub's **10 GB/month free tier**):
+
+1. **Create the topic** in your GCP project:
+
+   ```bash
+   gcloud pubsub topics create nest-armwrestle-events \
+     --project="<YOUR_GCP_PROJECT_ID>" --quiet
+   ```
+
+2. **Grant Google's SDM publisher group** permission to publish events to your topic:
+
+   ```bash
+   gcloud pubsub topics add-iam-policy-binding nest-armwrestle-events \
+     --project="<YOUR_GCP_PROJECT_ID>" \
+     --member="group:sdm-publisher@googlegroups.com" \
+     --role="roles/pubsub.publisher" --quiet
+   ```
+
+3. **Link the topic in the [Device Access Console](https://console.nest.google.com/device-access/):**
+   - Open your Device Access project (disable any legacy `projects/sdm-prod/topics/...` topic first if migrating).
+   - Click the `⋮` menu next to **Pub/Sub topic** → **Enable events with Pub/Sub topic** and enter:
+     `projects/<YOUR_GCP_PROJECT_ID>/topics/nest-armwrestle-events`
+
+4. **Create a Push Subscription** pointing to your deployed Worker (printed ready-to-paste at the end of `npm run setup`):
+   - **Quick Start (default — zero GCP IAM service accounts needed):**
+
+     ```bash
+     gcloud pubsub subscriptions create nest-armwrestle-push \
+       --project="<YOUR_GCP_PROJECT_ID>" \
+       --topic="projects/<YOUR_GCP_PROJECT_ID>/topics/nest-armwrestle-events" \
+       --push-endpoint="https://<your-worker>.workers.dev/webhooks/pubsub?token=<PUBSUB_VERIFICATION_TOKEN>" \
+       --quiet
+     ```
+
+   - **Hardened OIDC (optional):** Re-run `npm run setup` and choose Hardened OIDC to verify Google-signed RS256 OIDC JWTs via a dedicated GCP push service account (`--push-auth-service-account` + `--push-auth-token-audience`).
 
 ### 5. Verify Everything End-to-End
 
@@ -80,6 +111,8 @@ npm run doctor
 # Send a real [TEST] email via Cloudflare Email Service to verify inbox delivery
 npm run doctor -- --send-test-email
 ```
+
+To verify real-time Pub/Sub delivery, stream live logs (`npx wrangler tail nest-armwrestle`) and nudge your thermostat by 1°F below 71°F — you should see `POST /webhooks/pubsub` return `200` within ~2–5 seconds and `GET /status` update `lastState.updatedAt` immediately.
 
 ---
 
@@ -214,13 +247,14 @@ npm run build
 
 ## Troubleshooting
 
-| Symptom                                                    | Cause & Fix                                                                                                                                           |
-| ---------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Refresh token stops working after 7 days (`invalid_grant`) | Your GCP OAuth consent screen is still in **Testing** mode. Switch it to **In production** in Google Cloud Console and re-run `npm run setup`.        |
-| Pub/Sub topic receives zero events                         | Google SDM requires at least one `devices.list` API call after enabling Events. Run `npm run doctor` (which calls `devices.list`) to activate events. |
-| `POST /admin/test-email` fails                             | Confirm `EMAIL_FROM` uses a domain onboarded to Cloudflare Email Service and `EMAIL_TO` is verified under **Destination addresses** in your account.  |
-| `POST /webhooks/pubsub` returns `401`                      | Verify your Pub/Sub push URL `?token=...` matches `PUBSUB_VERIFICATION_TOKEN` (or for OIDC, verify audience + service account email match exactly).   |
-| `npm run setup:oauth` standalone                           | Need only the Google OAuth token without touching `.dev.vars` or Cloudflare? Run `npm run setup:oauth`.                                               |
+| Symptom                                                    | Cause & Fix                                                                                                                                                                                                                                                                                      |
+| ---------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `"Can't link to <app>"` during Google OAuth                | Open the auth URL in an **Incognito window** signed into **only** the Google account that owns your Nest Home. Also verify the OAuth Client ID is linked in Device Access Console, uses type **Web application** with `https://www.google.com`, and has SDM API enabled in the same GCP project. |
+| Refresh token stops working after 7 days (`invalid_grant`) | Your GCP OAuth consent screen is still in **Testing** mode. Switch it to **In production** in Google Cloud Console and re-run `npm run setup`.                                                                                                                                                   |
+| Pub/Sub topic receives zero events                         | Verify your topic is **self-hosted** (`projects/<your-gcp-project>/topics/...`, not legacy `sdm-prod`), has `roles/pubsub.publisher` granted to `group:sdm-publisher@googlegroups.com`, and that `devices.list` has been called at least once after enabling Events.                             |
+| `POST /admin/test-email` fails                             | Confirm `EMAIL_FROM` uses a domain onboarded to Cloudflare Email Service and `EMAIL_TO` is verified under **Destination addresses** in your account.                                                                                                                                             |
+| `POST /webhooks/pubsub` returns `401`                      | Verify your Pub/Sub push URL `?token=...` matches `PUBSUB_VERIFICATION_TOKEN` (or for OIDC, verify audience + service account email match exactly).                                                                                                                                              |
+| `npm run setup:oauth` standalone                           | Need only the Google OAuth token without touching `.dev.vars` or Cloudflare? Run `npm run setup:oauth`.                                                                                                                                                                                          |
 
 ---
 

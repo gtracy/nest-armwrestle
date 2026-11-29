@@ -267,11 +267,15 @@ function deployWithJsonSecrets(values: Record<string, string>): {
 
 function printPubSubInstructions(params: {
 	projectId: string;
+	gcpProjectId: string;
 	workerUrl: string;
 	authMode: "shared-token" | "oidc";
 	sharedToken: string;
 	serviceAccountEmail: string;
 }): void {
+	const gcpProject = params.gcpProjectId || "<YOUR_GCP_PROJECT_ID>";
+	const topicName = "nest-armwrestle-events";
+	const fullTopic = `projects/${gcpProject}/topics/${topicName}`;
 	const baseWebhook = `${params.workerUrl.replace(/\/$/, "")}/webhooks/pubsub`;
 	const pushEndpoint =
 		params.authMode === "shared-token"
@@ -279,29 +283,43 @@ function printPubSubInstructions(params: {
 			: baseWebhook;
 
 	console.log("\n======================================================================");
-	console.log("Final Step: Connect Google Nest Real-Time Events (GCP Pub/Sub Push)");
+	console.log("Final Step: Connect Google Nest Real-Time Events (Self-Hosted Pub/Sub)");
 	console.log("======================================================================\n");
+	console.log("Google discontinued Google-hosted `sdm-prod` topics; use a self-hosted Pub/Sub");
+	console.log("topic in your own GCP project (covered by GCP Pub/Sub's 10 GB/month free tier).\n");
+
+	console.log("1. Create a self-hosted Pub/Sub topic in your GCP project:");
+	console.log(`   gcloud pubsub topics create ${topicName} \\`);
+	console.log(`     --project="${gcpProject}" --quiet\n`);
+
+	console.log("2. Grant Google's SDM publisher group permission to publish to it:");
+	console.log(`   gcloud pubsub topics add-iam-policy-binding ${topicName} \\`);
+	console.log(`     --project="${gcpProject}" \\`);
+	console.log(`     --member="group:sdm-publisher@googlegroups.com" \\`);
+	console.log(`     --role="roles/pubsub.publisher" --quiet\n`);
+
 	console.log(
-		"1. In Google Device Access Console (https://console.nest.google.com/device-access/):",
+		"3. Link the topic in Google Device Access Console (https://console.nest.google.com/device-access/):",
 	);
-	console.log(
-		`   Open project ${params.projectId} -> click "Enable" under Events to get your Pub/Sub Topic.\n`,
-	);
+	console.log(`   Open project ${params.projectId} -> click the menu (⋮) next to Pub/Sub topic`);
+	console.log('   -> "Enable events with Pub/Sub topic" -> paste:');
+	console.log(`   ${fullTopic}\n`);
 
 	if (params.authMode === "shared-token") {
-		console.log(
-			"2. Create a Pub/Sub Push Subscription (Quick Start — no IAM Service Account needed):",
-		);
+		console.log("4. Create a Push Subscription (Quick Start — no GCP IAM Service Account needed):");
 		console.log("   In GCP Console -> Pub/Sub -> Subscriptions -> Create Subscription:");
+		console.log(`   - Topic:         ${fullTopic}`);
 		console.log("   - Delivery type: Push");
 		console.log(`   - Endpoint URL:  ${pushEndpoint}\n`);
 		console.log("   Or via gcloud CLI:");
 		console.log("   gcloud pubsub subscriptions create nest-armwrestle-push \\");
-		console.log(`     --topic="<YOUR_SDM_PUBSUB_TOPIC>" \\`);
-		console.log(`     --push-endpoint="${pushEndpoint}"\n`);
+		console.log(`     --project="${gcpProject}" \\`);
+		console.log(`     --topic="${fullTopic}" \\`);
+		console.log(`     --push-endpoint="${pushEndpoint}" --quiet\n`);
 	} else {
-		console.log("2. Create an authenticated Pub/Sub Push Subscription (Hardened OIDC JWT):");
+		console.log("4. Create an authenticated Push Subscription (Hardened OIDC JWT):");
 		console.log("   In GCP Console -> Pub/Sub -> Subscriptions -> Create Subscription:");
+		console.log(`   - Topic:            ${fullTopic}`);
 		console.log("   - Delivery type:    Push");
 		console.log(`   - Endpoint URL:     ${baseWebhook}`);
 		console.log("   - Enable auth:      Checked");
@@ -309,14 +327,15 @@ function printPubSubInstructions(params: {
 		console.log(`   - Audience:         ${baseWebhook}\n`);
 		console.log("   Or via gcloud CLI:");
 		console.log("   gcloud pubsub subscriptions create nest-armwrestle-push \\");
-		console.log(`     --topic="<YOUR_SDM_PUBSUB_TOPIC>" \\`);
+		console.log(`     --project="${gcpProject}" \\`);
+		console.log(`     --topic="${fullTopic}" \\`);
 		console.log(`     --push-endpoint="${baseWebhook}" \\`);
 		console.log(`     --push-auth-service-account="${params.serviceAccountEmail}" \\`);
-		console.log(`     --push-auth-token-audience="${baseWebhook}"\n`);
+		console.log(`     --push-auth-token-audience="${baseWebhook}" --quiet\n`);
 	}
 
 	console.log(
-		"Note: Even before Pub/Sub is connected, the 5-minute Cron fallback will monitor your thermostat!",
+		"Note: Even before Pub/Sub is connected, the 5-minute Cron fallback monitors your thermostat!",
 	);
 }
 
@@ -593,9 +612,18 @@ async function main(): Promise<void> {
 			}
 		}
 
+		const inferredGcpProject =
+			pubsubServiceAccountEmail.match(/@([^.]+)\.iam\.gserviceaccount\.com$/i)?.[1] ?? "";
+		const gcpProjectId = await promptText(
+			rl,
+			"GCP Project ID (optional — pre-fills copy-pasteable self-hosted Pub/Sub gcloud commands)",
+			{ defaultValue: inferredGcpProject },
+		);
+
 		const finalUrl = deployedUrl || `https://${WORKER_NAME}.<your-subdomain>.workers.dev`;
 		printPubSubInstructions({
 			projectId,
+			gcpProjectId,
 			workerUrl: finalUrl,
 			authMode: useHardenedOidc ? "oidc" : "shared-token",
 			sharedToken: pubsubSharedToken,
