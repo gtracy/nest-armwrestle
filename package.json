@@ -16,7 +16,9 @@
 		"test:unit": "vitest run --project unit",
 		"test:integration": "vitest run --project integration",
 		"test:smoke": "vitest run --config vitest.smoke.config.ts",
-		"setup:oauth": "tsx scripts/setup-google-oauth.ts"
+		"setup": "tsx scripts/setup.ts",
+		"setup:oauth": "tsx scripts/setup-google-oauth.ts",
+		"doctor": "tsx scripts/doctor.ts"
 	},
 	"dependencies": {
 		"pino": "^10.4.0",

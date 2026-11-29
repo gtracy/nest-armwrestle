@@ -1,24 +1,31 @@
-# Copy to .dev.vars for local `cf dev` testing. NEVER commit .dev.vars or .env files.
+# Copy to `.dev.vars` (or run `npm run setup` to generate this automatically).
+# NEVER commit `.dev.vars` or `.env` files to git!
 
-# Google Smart Device Management (SDM) API / Device Access credentials
+# --- Required: Google Smart Device Management (SDM) API ---
 SDM_PROJECT_ID=your-device-access-project-id
 GOOGLE_CLIENT_ID=your-gcp-oauth-client-id.apps.googleusercontent.com
 GOOGLE_CLIENT_SECRET=your-gcp-oauth-client-secret
 GOOGLE_REFRESH_TOKEN=your-google-oauth-refresh-token
 
-# Optional: pin to a single Nest thermostat device ID (otherwise monitors all thermostats in the SDM project)
-NEST_DEVICE_ID=
-
-# GCP Pub/Sub push authentication
-# Recommended: set PUBSUB_OIDC_AUDIENCE + PUBSUB_SERVICE_ACCOUNT_EMAIL for Google OIDC JWT verification
-PUBSUB_OIDC_AUDIENCE=https://nest-armwrestle.your-subdomain.workers.dev/webhooks/pubsub
-PUBSUB_SERVICE_ACCOUNT_EMAIL=nest-pubsub-pusher@your-gcp-project.iam.gserviceaccount.com
-# Optional shared verification token (sent via ?token=... or X-PubSub-Token header)
-PUBSUB_VERIFICATION_TOKEN=replace-with-random-secret
-
-# Bearer token for protected /status and /events admin endpoints
-ADMIN_API_TOKEN=replace-with-random-admin-token
-
-# Email notification addresses (EMAIL_FROM must use a domain onboarded to Cloudflare Email Service)
+# --- Required: Email Notifications (Cloudflare Email Service) ---
+# EMAIL_FROM must use a domain onboarded to Cloudflare Email Service.
+# EMAIL_TO must be a verified destination address in your Cloudflare account.
 EMAIL_FROM=thermostat@yourdomain.com
 EMAIL_TO=you@example.com
+
+# --- Required: Admin API Token (protects /status, /events, /admin/*) ---
+# Generate with: openssl rand -hex 32 (or let `npm run setup` generate it)
+ADMIN_API_TOKEN=replace-with-random-admin-token
+
+# --- Pub/Sub Webhook Auth (choose Quick Start OR Hardened OIDC — or both) ---
+# Quick Start (recommended for 5-minute setup): shared secret appended as ?token=<value> on the push URL
+PUBSUB_VERIFICATION_TOKEN=replace-with-random-secret
+# Hardened (optional): Google-signed OIDC JWT verified against Google JWKS
+PUBSUB_OIDC_AUDIENCE=
+PUBSUB_SERVICE_ACCOUNT_EMAIL=
+
+# --- Optional: Pin to a single Nest thermostat ID (leave blank to monitor all) ---
+NEST_DEVICE_ID=
+
+# --- Optional local reference for `npm run doctor` and `npm run test:smoke` ---
+# WORKER_URL=https://nest-armwrestle.your-subdomain.workers.dev

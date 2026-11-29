@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { escapeHtml, renderThermostatResetEmail } from "../../src/notifications/templates.ts";
+import {
+	escapeHtml,
+	renderTestEmail,
+	renderThermostatResetEmail,
+} from "../../src/notifications/templates.ts";
 import type { ThermostatResetNotification } from "../../src/notifications/types.ts";
 
 function makeNotification(
@@ -83,5 +87,24 @@ describe("renderThermostatResetEmail", () => {
 		expect(rendered.html).toContain(
 			"Living &amp; Dining &lt;img src=x onerror=&quot;alert(&#39;xss&#39;)&quot;&gt;",
 		);
+	});
+});
+
+describe("renderTestEmail", () => {
+	it("renders a clearly labeled test email in both plain text and HTML", () => {
+		const rendered = renderTestEmail({
+			thresholdF: 71,
+			targetF: 68,
+			delaySeconds: 60,
+			monitoredModes: ["HEAT", "HEATCOOL"],
+			sentAt: "2026-11-28T21:00:00.000Z",
+		});
+
+		expect(rendered.subject).toContain("[TEST]");
+		expect(rendered.text).toContain("> 71°F -> 68°F after 60s");
+		expect(rendered.text).toContain("HEAT, HEATCOOL");
+		expect(rendered.html).toContain("Email Delivery Verified");
+		expect(rendered.html).toContain("71°F");
+		expect(rendered.html).toContain("68°F");
 	});
 });

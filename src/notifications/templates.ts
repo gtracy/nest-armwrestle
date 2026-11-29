@@ -1,5 +1,5 @@
 import { formatFahrenheit } from "../nest/temperature.ts";
-import type { RenderedEmail, ThermostatResetNotification } from "./types.ts";
+import type { RenderedEmail, TestEmailContext, ThermostatResetNotification } from "./types.ts";
 
 export function escapeHtml(value: string): string {
 	return value
@@ -79,4 +79,40 @@ export function renderThermostatResetEmail(
 		text: textLines.join("\n"),
 		html,
 	};
+}
+
+export function renderTestEmail(context: TestEmailContext): RenderedEmail {
+	const thresholdF = formatFahrenheit(context.thresholdF);
+	const targetF = formatFahrenheit(context.targetF);
+	const modes = context.monitoredModes.join(", ");
+	const subject = "[TEST] Nest Armwrestle — Email Delivery Verified";
+
+	const text = [
+		"This is a test email from your Nest Armwrestle Cloudflare Worker.",
+		"",
+		"Cloudflare Email Service is configured and delivering alerts to your inbox.",
+		"",
+		`Active Rule: > ${thresholdF} -> ${targetF} after ${context.delaySeconds}s`,
+		`Monitored Modes: ${modes}`,
+		`Sent At: ${context.sentAt}`,
+	].join("\n");
+
+	const html = [
+		"<!doctype html>",
+		'<html lang="en">',
+		'<body style="font-family:-apple-system,BlinkMacSystemFont,Segoe UI,Roboto,sans-serif;color:#1f2937;line-height:1.5;margin:0;padding:24px;background:#f9fafb;">',
+		'<div style="max-width:560px;margin:0 auto;background:#ffffff;border:1px solid #e5e7eb;border-radius:8px;padding:24px;">',
+		'<h2 style="margin:0 0 12px;font-size:18px;color:#111827;">Nest Armwrestle — Email Delivery Verified</h2>',
+		'<p style="margin:0 0 16px;">Your Cloudflare Email Service binding is working and delivering alerts to this address.</p>',
+		'<table style="width:100%;border-collapse:collapse;font-size:14px;background:#f9fafb;border-radius:6px;">',
+		`<tr><td style="padding:6px 12px;color:#555;font-weight:600;">Active Rule</td><td style="padding:6px 12px;">&gt; ${escapeHtml(thresholdF)} &rarr; ${escapeHtml(targetF)} after ${escapeHtml(`${context.delaySeconds}s`)}</td></tr>`,
+		`<tr><td style="padding:6px 12px;color:#555;font-weight:600;">Monitored Modes</td><td style="padding:6px 12px;">${escapeHtml(modes)}</td></tr>`,
+		`<tr><td style="padding:6px 12px;color:#555;font-weight:600;">Sent At</td><td style="padding:6px 12px;">${escapeHtml(context.sentAt)}</td></tr>`,
+		"</table>",
+		"</div>",
+		"</body>",
+		"</html>",
+	].join("\n");
+
+	return { subject, text, html };
 }

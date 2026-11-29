@@ -133,3 +133,28 @@ export function parseMonitoredModes(raw: string | undefined): ThermostatMode[] {
 		.filter((s): s is ThermostatMode => valid.has(s as ThermostatMode));
 	return parsed.length > 0 ? parsed : [...DEFAULT_RULE_CONFIG.monitoredModes];
 }
+
+function parseFiniteNumber(raw: string | undefined, fallback: number): number {
+	if (!raw || raw.trim() === "") {
+		return fallback;
+	}
+	const parsed = Number(raw);
+	return Number.isFinite(parsed) ? parsed : fallback;
+}
+
+export function resolveRuleConfig(env: {
+	THRESHOLD_F?: string;
+	TARGET_F?: string;
+	DELAY_SECONDS?: string;
+	MONITORED_MODES?: string;
+}): RuleConfig {
+	return {
+		thresholdF: parseFiniteNumber(env.THRESHOLD_F, DEFAULT_RULE_CONFIG.thresholdF),
+		targetF: parseFiniteNumber(env.TARGET_F, DEFAULT_RULE_CONFIG.targetF),
+		delaySeconds: Math.max(
+			0,
+			parseFiniteNumber(env.DELAY_SECONDS, DEFAULT_RULE_CONFIG.delaySeconds),
+		),
+		monitoredModes: parseMonitoredModes(env.MONITORED_MODES),
+	};
+}

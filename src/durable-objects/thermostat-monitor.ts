@@ -10,12 +10,7 @@ import {
 	type ThermostatSnapshot,
 } from "../nest/types.ts";
 import { CloudflareEmailNotifier } from "../notifications/cloudflare-email.ts";
-import {
-	DEFAULT_RULE_CONFIG,
-	evaluateThermostatRule,
-	parseMonitoredModes,
-	type RuleConfig,
-} from "../rules/evaluator.ts";
+import { evaluateThermostatRule, type RuleConfig, resolveRuleConfig } from "../rules/evaluator.ts";
 
 export interface PendingResetRecord {
 	deviceName: string;
@@ -138,25 +133,8 @@ type LastStateRow = {
 	updated_at: string;
 };
 
-function parseFiniteNumber(raw: string | undefined, fallback: number): number {
-	if (!raw || raw.trim() === "") {
-		return fallback;
-	}
-	const parsed = Number(raw);
-	return Number.isFinite(parsed) ? parsed : fallback;
-}
-
 function getRuleConfig(env: Cloudflare.Env): RuleConfig {
-	const delaySeconds = Math.max(
-		0,
-		parseFiniteNumber(env.DELAY_SECONDS, DEFAULT_RULE_CONFIG.delaySeconds),
-	);
-	return {
-		thresholdF: parseFiniteNumber(env.THRESHOLD_F, DEFAULT_RULE_CONFIG.thresholdF),
-		targetF: parseFiniteNumber(env.TARGET_F, DEFAULT_RULE_CONFIG.targetF),
-		delaySeconds,
-		monitoredModes: parseMonitoredModes(env.MONITORED_MODES),
-	};
+	return resolveRuleConfig(env);
 }
 
 function toDetailValue(value: unknown): AuditEventDetailValue {

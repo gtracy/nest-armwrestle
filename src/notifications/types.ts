@@ -21,8 +21,17 @@ export interface EmailSendResult {
 	messageId?: string;
 }
 
+export interface TestEmailContext {
+	thresholdF: number;
+	targetF: number;
+	delaySeconds: number;
+	monitoredModes: readonly string[];
+	sentAt: string;
+}
+
 export interface EmailNotifier {
 	sendThermostatResetAlert(notification: ThermostatResetNotification): Promise<EmailSendResult>;
+	sendTestEmail(context: TestEmailContext): Promise<EmailSendResult>;
 }
 
 export interface CloudflareEmailAddress {

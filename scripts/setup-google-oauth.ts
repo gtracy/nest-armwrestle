@@ -240,20 +240,20 @@ function printNextSteps(params: {
 
 	console.log("\n4. Option B — Upload secrets individually via Cloudflare CLI (`cf`):");
 	console.log(
-		`   npx cf workers secrets update SDM_PROJECT_ID --worker ${WORKER_NAME} --text "<SDM_PROJECT_ID>"`,
+		`   npx cf workers secrets update SDM_PROJECT_ID --worker ${WORKER_NAME} --type secret_text --text "<SDM_PROJECT_ID>"`,
 	);
 	console.log(
-		`   npx cf workers secrets update GOOGLE_CLIENT_ID --worker ${WORKER_NAME} --text "<GOOGLE_CLIENT_ID>"`,
+		`   npx cf workers secrets update GOOGLE_CLIENT_ID --worker ${WORKER_NAME} --type secret_text --text "<GOOGLE_CLIENT_ID>"`,
 	);
 	console.log(
-		`   npx cf workers secrets update GOOGLE_CLIENT_SECRET --worker ${WORKER_NAME} --text "<GOOGLE_CLIENT_SECRET>"`,
+		`   npx cf workers secrets update GOOGLE_CLIENT_SECRET --worker ${WORKER_NAME} --type secret_text --text "<GOOGLE_CLIENT_SECRET>"`,
 	);
 	console.log(
-		`   npx cf workers secrets update GOOGLE_REFRESH_TOKEN --worker ${WORKER_NAME} --text "<GOOGLE_REFRESH_TOKEN>"`,
+		`   npx cf workers secrets update GOOGLE_REFRESH_TOKEN --worker ${WORKER_NAME} --type secret_text --text "<GOOGLE_REFRESH_TOKEN>"`,
 	);
 	if (params.firstThermostatId) {
 		console.log(
-			`   npx cf workers secrets update NEST_DEVICE_ID --worker ${WORKER_NAME} --text "${params.firstThermostatId}"`,
+			`   npx cf workers secrets update NEST_DEVICE_ID --worker ${WORKER_NAME} --type secret_text --text "${params.firstThermostatId}"`,
 		);
 	}
 

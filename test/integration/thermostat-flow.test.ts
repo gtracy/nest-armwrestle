@@ -599,4 +599,65 @@ describe("ThermostatMonitorDO & Worker end-to-end integration (workerd)", () => 
 		expect(status.pendingReset?.triggeredSetpointF).toBe(74);
 		expect(status.nextAlarmMs).toBeTypeOf("number");
 	});
+
+	it("12. GET /admin/preflight requires admin auth and verifies live SDM & Worker config", async () => {
+		const unauthRes = await exports.default.fetch("https://worker.test/admin/preflight");
+		expect(unauthRes.status).toBe(401);
+
+		mockGoogleSdmFetch(() => makeSdmDevice({ mode: "HEAT", heatF: 68, ambientF: 69 }));
+
+		const res = await exports.default.fetch("https://worker.test/admin/preflight", {
+			headers: { Authorization: `Bearer ${ADMIN_TOKEN}` },
+		});
+		expect(res.status).toBe(200);
+		const body = (await res.json()) as {
+			ok: boolean;
+			pubsubAuthMode: string;
+			rule: { thresholdF: number; targetF: number; delaySeconds: number };
+			email: { configured: boolean; from: string; to: string };
+			sdm: {
+				ok: boolean;
+				thermostats: Array<{ deviceId: string; heatSetpointF: number; ambientTempF: number }>;
+			};
+		};
+
+		expect(body.ok).toBe(true);
+		expect(body.pubsubAuthMode).toBe("shared-token");
+		expect(body.rule).toMatchObject({ thresholdF: 71, targetF: 68, delaySeconds: 60 });
+		expect(body.email).toEqual({
+			configured: true,
+			from: "thermostat@example.com",
+			to: "owner@example.com",
+		});
+		expect(body.sdm.ok).toBe(true);
+		expect(body.sdm.thermostats).toHaveLength(1);
+		expect(body.sdm.thermostats[0]).toMatchObject({
+			deviceId: DEVICE_ID,
+			heatSetpointF: 68,
+			ambientTempF: 69,
+		});
+	});
+
+	it("13. POST /admin/test-email requires admin auth and sends a test email via Cloudflare EMAIL binding", async () => {
+		const unauthRes = await exports.default.fetch("https://worker.test/admin/test-email", {
+			method: "POST",
+		});
+		expect(unauthRes.status).toBe(401);
+
+		const res = await exports.default.fetch("https://worker.test/admin/test-email", {
+			method: "POST",
+			headers: { Authorization: `Bearer ${ADMIN_TOKEN}` },
+		});
+		expect(res.status).toBe(200);
+		const body = (await res.json()) as {
+			ok: boolean;
+			from: string;
+			to: string;
+			messageId: string | null;
+		};
+		expect(body.ok).toBe(true);
+		expect(body.from).toBe("thermostat@example.com");
+		expect(body.to).toBe("owner@example.com");
+		expect(body.messageId).toBeTruthy();
+	});
 });
