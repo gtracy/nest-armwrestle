@@ -171,13 +171,13 @@ You can pause and re-enable the temperature-reset step from the Cloudflare Dashb
 
 2. **Create the boolean flag** `enforce_temp_reset` in your Flagship app:
    - **Flag key:** `enforce_temp_reset`
-   - **Type:** Boolean
-   - **Default (off/disabled) variant:** `false` (paused)
-   - **Serving (on/enabled) variant:** `true` (active)
+   - **Type:** Boolean (variants: `on` = `true`, `off` = `false`)
+   - **Default variant:** select **`off` (`false`)** — in Flagship, a **Disabled** flag always serves its **Default** variant
+   - **Targeting Rule:** add a catch-all rule (e.g., 100% rollout) that serves **`on` (`true`)** when the flag is **Enabled**
 
 3. **Toggle anytime in the Cloudflare Dashboard** (changes propagate within ~30 seconds, no redeploy):
-   - **Disable** `enforce_temp_reset` (or serve `false`) → **Paused**. The Worker still ingests Pub/Sub and cron updates into `last_state` and records `paused_skipped` / `paused_aborted` audit events, cancels any pending alarm, and skips calling the Nest SDM reset command.
-   - **Enable** `enforce_temp_reset` (serving `true`) → **Active**. Normal threshold enforcement resumes.
+   - Flip the top-right switch to **Disabled** (serves Default `false`) → **Paused**. The Worker still ingests Pub/Sub and cron updates into `last_state` and records `paused_skipped` / `paused_aborted` audit events, cancels any pending alarm, and skips calling the Nest SDM reset command.
+   - Flip the top-right switch to **Enabled** (targeting rule serves `true`) → **Active**. Normal threshold enforcement resumes.
    - If `FLAGSHIP_APP_ID` is not set (or the flag has not been created yet), the Worker defaults to `true` (active).
    - Check the live evaluated state via `GET /status` (`enforcement`) or `GET /admin/preflight` (`flagship`).
 

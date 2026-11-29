@@ -57,7 +57,7 @@ export async function evaluateTempResetFlag(
 				...status,
 				deviceId: context.deviceId,
 			},
-			"Flagship binding is not configured; using default enforcement state",
+			`Flagship binding not configured — defaulting ${status.flagKey}=${String(status.enabled)} (${status.enabled ? "ACTIVE" : "PAUSED"}); temperature reset step is ${status.enabled ? "enabled" : "skipped"}`,
 		);
 		return status;
 	}
@@ -105,7 +105,9 @@ export async function evaluateTempResetFlag(
 				...status,
 				deviceId: context.deviceId,
 			},
-			"Evaluated Flagship kill switch",
+			status.enabled
+				? `Flagship ${status.flagKey}=true (ACTIVE, reason=${status.reason}) — temperature reset step is enabled`
+				: `Flagship ${status.flagKey}=false (PAUSED, reason=${status.reason}) — temperature reset step will be skipped`,
 		);
 
 		return status;
@@ -114,10 +116,11 @@ export async function evaluateTempResetFlag(
 		logger?.error(
 			{
 				flagKey: ENFORCE_TEMP_RESET_FLAG_KEY,
+				enabled: ENFORCE_TEMP_RESET_DEFAULT,
 				deviceId: context.deviceId,
 				err: message,
 			},
-			"Unexpected Flagship evaluation failure; falling back to default",
+			`Unexpected Flagship evaluation failure — falling back to ${ENFORCE_TEMP_RESET_FLAG_KEY}=${String(ENFORCE_TEMP_RESET_DEFAULT)} (${ENFORCE_TEMP_RESET_DEFAULT ? "ACTIVE" : "PAUSED"}); temperature reset step is ${ENFORCE_TEMP_RESET_DEFAULT ? "enabled" : "skipped"}`,
 		);
 		return {
 			flagKey: ENFORCE_TEMP_RESET_FLAG_KEY,
