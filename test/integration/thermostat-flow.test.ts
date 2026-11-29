@@ -14,6 +14,7 @@ import type {
 	ThermostatMonitorStatus,
 } from "../../src/durable-objects/thermostat-monitor.ts";
 import worker from "../../src/index.ts";
+import * as flagsModule from "../../src/lib/flags.ts";
 import { fahrenheitToCelsius } from "../../src/nest/temperature.ts";
 import type { SdmDevice, ThermostatTraits } from "../../src/nest/types.ts";
 import { CloudflareEmailNotifier } from "../../src/notifications/cloudflare-email.ts";
@@ -755,5 +756,126 @@ describe("ThermostatMonitorDO & Worker end-to-end integration (workerd)", () => 
 		expect(await runDurableObjectAlarm(stub)).toBe(false);
 		const status = await stub.getStatus();
 		expect(status.pendingReset).toBeNull();
+	});
+
+	it("skips scheduling a reset when the Flagship kill switch is paused and surfaces status", async () => {
+		const { calls } = mockGoogleSdmFetch(() =>
+			makeSdmDevice({ mode: "HEAT", heatF: 74, ambientF: 70 }),
+		);
+
+		const sentEmails: ThermostatResetNotification[] = [];
+		vi.spyOn(CloudflareEmailNotifier.prototype, "sendThermostatResetAlert").mockImplementation(
+			async (notification) => {
+				sentEmails.push(notification);
+				return { messageId: "msg-should-not-send" };
+			},
+		);
+
+		vi.spyOn(flagsModule, "evaluateTempResetFlag").mockResolvedValue({
+			flagKey: flagsModule.ENFORCE_TEMP_RESET_FLAG_KEY,
+			enabled: false,
+			configured: true,
+			reason: "DISABLED",
+			variant: "paused",
+		});
+
+		const req = buildPubSubRequest({
+			"sdm.devices.traits.ThermostatMode": { mode: "HEAT" },
+			"sdm.devices.traits.ThermostatEco": { mode: "OFF" },
+			"sdm.devices.traits.ThermostatTemperatureSetpoint": {
+				heatCelsius: fahrenheitToCelsius(74),
+			},
+		});
+
+		const res = await exports.default.fetch(req);
+		expect(res.status).toBe(200);
+		expect(await res.json()).toMatchObject({
+			ok: true,
+			action: "paused",
+			reason: "flag_disabled",
+			flagKey: flagsModule.ENFORCE_TEMP_RESET_FLAG_KEY,
+			hadPendingReset: false,
+		});
+
+		const stub = env.THERMOSTAT_MONITOR.getByName(DEVICE_ID);
+		expect(await runDurableObjectAlarm(stub)).toBe(false);
+		expect(calls.filter((r) => r.url.includes(":executeCommand"))).toHaveLength(0);
+		expect(sentEmails).toHaveLength(0);
+
+		const statusRes = await exports.default.fetch(
+			`https://worker.test/status?deviceId=${DEVICE_ID}`,
+			{
+				headers: { Authorization: `Bearer ${ADMIN_TOKEN}` },
+			},
+		);
+		expect(statusRes.status).toBe(200);
+		const statusJson = (await statusRes.json()) as {
+			ok: boolean;
+			enforcement: flagsModule.TempResetFlagStatus;
+			lastState: { heatCelsius: number | null } | null;
+			pendingReset: unknown;
+		};
+		expect(statusJson.enforcement).toMatchObject({
+			flagKey: flagsModule.ENFORCE_TEMP_RESET_FLAG_KEY,
+			enabled: false,
+			configured: true,
+			reason: "DISABLED",
+		});
+		expect(statusJson.lastState).not.toBeNull();
+		expect(statusJson.pendingReset).toBeNull();
+
+		const events = await stub.getEvents(10);
+		expect(events[0]?.eventType).toBe("paused_skipped");
+	});
+
+	it("aborts an already-scheduled alarm if the Flagship kill switch is paused before it fires", async () => {
+		const { calls } = mockGoogleSdmFetch(() =>
+			makeSdmDevice({ mode: "HEAT", heatF: 74, ambientF: 70 }),
+		);
+
+		const sentEmails: ThermostatResetNotification[] = [];
+		vi.spyOn(CloudflareEmailNotifier.prototype, "sendThermostatResetAlert").mockImplementation(
+			async (notification) => {
+				sentEmails.push(notification);
+				return { messageId: "msg-should-not-send" };
+			},
+		);
+
+		let flagEnabled = true;
+		vi.spyOn(flagsModule, "evaluateTempResetFlag").mockImplementation(async () => ({
+			flagKey: flagsModule.ENFORCE_TEMP_RESET_FLAG_KEY,
+			enabled: flagEnabled,
+			configured: true,
+			reason: flagEnabled ? "TARGETING_MATCH" : "DISABLED",
+		}));
+
+		// 1. Trigger while flag is enabled -> schedules alarm
+		const req = buildPubSubRequest({
+			"sdm.devices.traits.ThermostatMode": { mode: "HEAT" },
+			"sdm.devices.traits.ThermostatEco": { mode: "OFF" },
+			"sdm.devices.traits.ThermostatTemperatureSetpoint": {
+				heatCelsius: fahrenheitToCelsius(74),
+			},
+		});
+		const res = await exports.default.fetch(req);
+		expect(res.status).toBe(200);
+		expect(await res.json()).toMatchObject({ ok: true, action: "scheduled" });
+
+		// 2. Flip kill switch to paused before alarm runs
+		flagEnabled = false;
+
+		const stub = env.THERMOSTAT_MONITOR.getByName(DEVICE_ID);
+		const alarmRan = await runDurableObjectAlarm(stub);
+		expect(alarmRan).toBe(true);
+
+		// 3. No SDM command executed and no email sent
+		expect(calls.filter((r) => r.url.includes(":executeCommand"))).toHaveLength(0);
+		expect(sentEmails).toHaveLength(0);
+
+		const status = await stub.getStatus();
+		expect(status.pendingReset).toBeNull();
+
+		const events = await stub.getEvents(10);
+		expect(events[0]?.eventType).toBe("paused_aborted");
 	});
 });

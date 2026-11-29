@@ -1,4 +1,5 @@
 import { DurableObject } from "cloudflare:workers";
+import { evaluateTempResetFlag } from "../lib/flags.ts";
 import { createLogger } from "../lib/logger.ts";
 import { type AccessTokenState, SdmClient, type TokenCache } from "../nest/client.ts";
 import { celsiusToDisplayFahrenheit } from "../nest/temperature.ts";
@@ -81,6 +82,16 @@ export type IngestResult =
 			action: "cancelled";
 			deviceId: string;
 			reason: string;
+			hadPendingReset: boolean;
+	  }
+	| {
+			action: "paused";
+			deviceId: string;
+			reason: "flag_disabled";
+			flagKey: string;
+			setpointF: number;
+			targetF: number;
+			mode: "HEAT" | "HEATCOOL";
 			hadPendingReset: boolean;
 	  }
 	| {
@@ -434,6 +445,54 @@ export class ThermostatMonitorDO extends DurableObject<Cloudflare.Env> {
 		}
 
 		// evaluation.action === "trigger"
+		const flagStatus = await evaluateTempResetFlag(
+			this.env.FLAGS,
+			{ deviceId: snapshot.deviceId },
+			logger,
+		);
+		if (!flagStatus.enabled) {
+			const hadPendingReset = Boolean(existingPending);
+			if (existingPending) {
+				this.clearPendingReset();
+				await this.ctx.storage.deleteAlarm();
+			}
+			this.recordAuditEvent({
+				eventType: "paused_skipped",
+				deviceId: snapshot.deviceId,
+				mode: evaluation.mode,
+				setpointF: evaluation.currentSetpointF,
+				targetF: evaluation.targetF,
+				details: {
+					source,
+					triggerEventId,
+					flagKey: flagStatus.flagKey,
+					flagReason: flagStatus.reason,
+					hadPendingReset,
+				},
+			});
+			logger.info(
+				{
+					mode: evaluation.mode,
+					currentSetpointF: evaluation.currentSetpointF,
+					targetF: evaluation.targetF,
+					flagKey: flagStatus.flagKey,
+					flagReason: flagStatus.reason,
+					hadPendingReset,
+				},
+				"Skipped thermostat reset because Flagship kill switch is paused",
+			);
+			return {
+				action: "paused",
+				deviceId: snapshot.deviceId,
+				reason: "flag_disabled",
+				flagKey: flagStatus.flagKey,
+				setpointF: evaluation.currentSetpointF,
+				targetF: evaluation.targetF,
+				mode: evaluation.mode,
+				hadPendingReset,
+			};
+		}
+
 		if (existingPending) {
 			if (existingPending.commandExecutedAt === null) {
 				this.ctx.storage.sql.exec(
@@ -632,8 +691,39 @@ export class ThermostatMonitorDO extends DurableObject<Cloudflare.Env> {
 
 		let currentPending = pending;
 
-		// Step 1: Re-check live Nest state and execute SDM reset command (skipped on retry if already executed)
+		// Step 1: Re-check Flagship kill switch, live Nest state, and execute SDM reset command (skipped on retry if already executed)
 		if (currentPending.commandExecutedAt === null) {
+			const flagStatus = await evaluateTempResetFlag(
+				this.env.FLAGS,
+				{ deviceId: currentPending.deviceId },
+				logger,
+			);
+			if (!flagStatus.enabled) {
+				this.clearPendingReset();
+				this.recordAuditEvent({
+					eventType: "paused_aborted",
+					deviceId: currentPending.deviceId,
+					mode: currentPending.mode,
+					setpointF: currentPending.triggeredSetpointF,
+					targetF: ruleConfig.targetF,
+					details: {
+						flagKey: flagStatus.flagKey,
+						flagReason: flagStatus.reason,
+						originalTriggeredSetpointF: currentPending.triggeredSetpointF,
+					},
+				});
+				logger.info(
+					{
+						flagKey: flagStatus.flagKey,
+						flagReason: flagStatus.reason,
+						mode: currentPending.mode,
+						originalTriggeredSetpointF: currentPending.triggeredSetpointF,
+					},
+					"Aborted pending thermostat reset on alarm because Flagship kill switch is paused",
+				);
+				return;
+			}
+
 			let liveSnapshot: ThermostatSnapshot;
 			try {
 				liveSnapshot = await sdmClient.getThermostat(currentPending.deviceName);

@@ -1,4 +1,5 @@
 import { ThermostatMonitorDO } from "./durable-objects/thermostat-monitor.ts";
+import { evaluateTempResetFlag } from "./lib/flags.ts";
 import { createLogger } from "./lib/logger.ts";
 import { InMemoryTokenCache, SdmClient } from "./nest/client.ts";
 import { celsiusToDisplayFahrenheit } from "./nest/temperature.ts";
@@ -182,8 +183,11 @@ export default {
 			const stub = env.THERMOSTAT_MONITOR.getByName(deviceId);
 
 			if (url.pathname === "/status") {
-				const status = await stub.getStatus();
-				return Response.json({ ok: true, deviceId, ...status }, { status: 200 });
+				const [status, enforcement] = await Promise.all([
+					stub.getStatus(),
+					evaluateTempResetFlag(env.FLAGS, { deviceId }, logger),
+				]);
+				return Response.json({ ok: true, deviceId, enforcement, ...status }, { status: 200 });
 			}
 
 			const rawLimit = url.searchParams.get("limit");
@@ -203,6 +207,11 @@ export default {
 			const configuredDeviceId = resolveConfiguredDeviceId(env.NEST_DEVICE_ID);
 			const pubsubAuthMode = resolvePubSubAuthMode(env);
 			const emailConfigured = Boolean(env.EMAIL_FROM?.trim() && env.EMAIL_TO?.trim());
+			const flagship = await evaluateTempResetFlag(
+				env.FLAGS,
+				{ deviceId: configuredDeviceId },
+				logger,
+			);
 
 			const sdmCredentialsPresent = Boolean(
 				env.SDM_PROJECT_ID?.trim() &&
@@ -283,6 +292,7 @@ export default {
 						from: env.EMAIL_FROM?.trim() || null,
 						to: env.EMAIL_TO?.trim() || null,
 					},
+					flagship,
 					sdm,
 				},
 				{ status: 200 },

@@ -85,6 +85,7 @@ jobs:
           DELAY_SECONDS: ${{ vars.DELAY_SECONDS }}
           MONITORED_MODES: ${{ vars.MONITORED_MODES }}
           POLL_CRON: ${{ vars.POLL_CRON }}
+          FLAGSHIP_APP_ID: ${{ vars.FLAGSHIP_APP_ID }}
         run: |
           SHORT_SHA="${GITHUB_SHA:0:7}"
           npx cf deploy --force --tag "sha-${SHORT_SHA}" --message "Deploy ${GITHUB_SHA} (${{ github.event_name }})"
