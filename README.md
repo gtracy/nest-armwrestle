@@ -158,7 +158,7 @@ THRESHOLD_F=72 TARGET_F=69 DELAY_SECONDS=120 npm run deploy
 This repository ships with two workflows:
 
 - **`.github/workflows/ci.yml`** — Runs Biome lint, TypeScript typecheck, unit tests, real `workerd` integration tests, and `cf build` on every push and PR.
-- **`.github/workflows/deploy.yml`** — Runs full verification on push to `main` (or manual dispatch), deploys to Cloudflare Workers (`npx cf deploy --force`), and runs live smoke tests. If `CLOUDFLARE_API_TOKEN` is not yet configured in a fresh fork, the deploy step skips cleanly with a notice instead of failing.
+- **`.github/workflows/deploy.yml`** — Runs full verification on pushed git tags (or manual dispatch), deploys to Cloudflare Workers (`npx cf deploy --force`), and runs live smoke tests. If `CLOUDFLARE_API_TOKEN` is not yet configured in a fresh fork, the deploy step skips cleanly with a notice instead of failing.
 
 To enable automated deploys on your fork, add these in **GitHub → Settings → Secrets and variables → Actions**:
 
