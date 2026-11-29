@@ -147,12 +147,39 @@ You do **not** need to edit `cloudflare.config.ts` to customize thresholds, dela
 | `DELAY_SECONDS`   | `60`              | Delay in seconds before re-checking and resetting            |
 | `MONITORED_MODES` | `HEAT,HEATCOOL`   | Comma-separated thermostat modes to enforce                  |
 | `POLL_CRON`       | `*/5 * * * *`     | Cron fallback polling schedule                               |
+| `FLAGSHIP_APP_ID` | _(unset)_         | Optional Cloudflare Flagship App ID for remote pause toggle  |
 
 Example local custom deploy:
 
 ```bash
 THRESHOLD_F=72 TARGET_F=69 DELAY_SECONDS=120 npm run deploy
 ```
+
+---
+
+## Pausing Enforcement Remotely (Cloudflare Flagship)
+
+You can pause and re-enable the temperature-reset step from the Cloudflare Dashboard without redeploying code using **Cloudflare Flagship**.
+
+1. **Create a Flagship app** (once) in the Cloudflare Dashboard or via CLI:
+
+   ```bash
+   npx cf flagship apps create --name nest-armwrestle
+   ```
+
+   Copy the returned app ID and set `FLAGSHIP_APP_ID=<your-app-id>` (locally when deploying and/or as a GitHub Actions Repository Variable), then deploy once so the Worker binds `FLAGS`.
+
+2. **Create the boolean flag** `enforce_temp_reset` in your Flagship app:
+   - **Flag key:** `enforce_temp_reset`
+   - **Type:** Boolean
+   - **Default (off/disabled) variant:** `false` (paused)
+   - **Serving (on/enabled) variant:** `true` (active)
+
+3. **Toggle anytime in the Cloudflare Dashboard** (changes propagate within ~30 seconds, no redeploy):
+   - **Disable** `enforce_temp_reset` (or serve `false`) → **Paused**. The Worker still ingests Pub/Sub and cron updates into `last_state` and records `paused_skipped` / `paused_aborted` audit events, cancels any pending alarm, and skips calling the Nest SDM reset command.
+   - **Enable** `enforce_temp_reset` (serving `true`) → **Active**. Normal threshold enforcement resumes.
+   - If `FLAGSHIP_APP_ID` is not set (or the flag has not been created yet), the Worker defaults to `true` (active).
+   - Check the live evaluated state via `GET /status` (`enforcement`) or `GET /admin/preflight` (`flagship`).
 
 ---
 

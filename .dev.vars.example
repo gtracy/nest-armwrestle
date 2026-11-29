@@ -29,3 +29,5 @@ NEST_DEVICE_ID=
 
 # --- Optional local reference for `npm run doctor` and `npm run test:smoke` ---
 # WORKER_URL=https://nest-armwrestle.your-subdomain.workers.dev
+
+FLAGSHIP_APP_ID=

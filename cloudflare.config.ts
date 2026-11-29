@@ -12,6 +12,7 @@ const TARGET_F = process.env.TARGET_F?.trim() || "68";
 const DELAY_SECONDS = process.env.DELAY_SECONDS?.trim() || "60";
 const MONITORED_MODES = process.env.MONITORED_MODES?.trim() || "HEAT,HEATCOOL";
 const POLL_CRON = process.env.POLL_CRON?.trim() || "*/5 * * * *";
+const FLAGSHIP_APP_ID = process.env.FLAGSHIP_APP_ID?.trim();
 
 export default defineConfig({
 	worker: {
@@ -38,6 +39,7 @@ export default defineConfig({
 				worker: WORKER_NAME,
 				exportName: "ThermostatMonitorDO",
 			}),
+			...(FLAGSHIP_APP_ID ? { FLAGS: bindings.flagship({ id: FLAGSHIP_APP_ID }) } : {}),
 			EMAIL: bindings.sendEmail(),
 			THRESHOLD_F: bindings.text(THRESHOLD_F),
 			TARGET_F: bindings.text(TARGET_F),
