@@ -159,6 +159,16 @@ export default {
 
 			const stub = env.THERMOSTAT_MONITOR.getByName(deviceId);
 			const result = await stub.ingestEvent(event);
+			logger.info(
+				{
+					eventId: event.eventId,
+					deviceId,
+					action: result.action,
+					...("reason" in result ? { reason: result.reason } : {}),
+					...("flagKey" in result ? { flagKey: result.flagKey } : {}),
+				},
+				"Processed thermostat event from Pub/Sub webhook",
+			);
 			return Response.json({ ok: true, ...result }, { status: 200 });
 		}
 
@@ -399,7 +409,13 @@ export default {
 					{
 						deviceId: snapshot.deviceId,
 						mode: snapshot.mode,
+						heatSetpointF:
+							snapshot.heatCelsius !== undefined
+								? celsiusToDisplayFahrenheit(snapshot.heatCelsius)
+								: undefined,
 						action: result.action,
+						...("reason" in result ? { reason: result.reason } : {}),
+						...("flagKey" in result ? { flagKey: result.flagKey } : {}),
 					},
 					"Processed thermostat snapshot from scheduled cron fallback",
 				);

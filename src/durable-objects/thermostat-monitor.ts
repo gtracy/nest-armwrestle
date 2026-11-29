@@ -377,6 +377,12 @@ export class ThermostatMonitorDO extends DurableObject<Cloudflare.Env> {
 
 		this.saveLastState(snapshot);
 
+		const flagStatus = await evaluateTempResetFlag(
+			this.env.FLAGS,
+			{ deviceId: snapshot.deviceId },
+			logger,
+		);
+
 		const evaluation = evaluateThermostatRule(snapshot, ruleConfig);
 
 		if (evaluation.action === "ignore") {
@@ -445,11 +451,6 @@ export class ThermostatMonitorDO extends DurableObject<Cloudflare.Env> {
 		}
 
 		// evaluation.action === "trigger"
-		const flagStatus = await evaluateTempResetFlag(
-			this.env.FLAGS,
-			{ deviceId: snapshot.deviceId },
-			logger,
-		);
 		if (!flagStatus.enabled) {
 			const hadPendingReset = Boolean(existingPending);
 			if (existingPending) {

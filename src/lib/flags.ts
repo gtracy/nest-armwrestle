@@ -46,12 +46,20 @@ export async function evaluateTempResetFlag(
 	logger?: Logger,
 ): Promise<TempResetFlagStatus> {
 	if (!flags) {
-		return {
+		const status: TempResetFlagStatus = {
 			flagKey: ENFORCE_TEMP_RESET_FLAG_KEY,
 			enabled: ENFORCE_TEMP_RESET_DEFAULT,
 			configured: false,
 			reason: "UNBOUND",
 		};
+		logger?.info(
+			{
+				...status,
+				deviceId: context.deviceId,
+			},
+			"Flagship binding is not configured; using default enforcement state",
+		);
+		return status;
 	}
 
 	const evaluationContext: FlagshipEvaluationContext | undefined = context.deviceId
@@ -82,7 +90,7 @@ export async function evaluateTempResetFlag(
 			);
 		}
 
-		return {
+		const status: TempResetFlagStatus = {
 			flagKey: details.flagKey || ENFORCE_TEMP_RESET_FLAG_KEY,
 			enabled: details.value,
 			configured: true,
@@ -91,6 +99,16 @@ export async function evaluateTempResetFlag(
 			...(details.errorCode !== undefined ? { errorCode: details.errorCode } : {}),
 			...(details.errorMessage !== undefined ? { errorMessage: details.errorMessage } : {}),
 		};
+
+		logger?.info(
+			{
+				...status,
+				deviceId: context.deviceId,
+			},
+			"Evaluated Flagship kill switch",
+		);
+
+		return status;
 	} catch (err) {
 		const message = err instanceof Error ? err.message : String(err);
 		logger?.error(
