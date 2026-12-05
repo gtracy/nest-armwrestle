@@ -3,7 +3,12 @@ import { evaluateTempResetFlag } from "./lib/flags.ts";
 import { createLogger } from "./lib/logger.ts";
 import { InMemoryTokenCache, SdmClient } from "./nest/client.ts";
 import { celsiusToDisplayFahrenheit } from "./nest/temperature.ts";
-import { extractDeviceId, PubSubPushEnvelopeSchema } from "./nest/types.ts";
+import {
+	extractDeviceId,
+	isValidSdmDeviceId,
+	PubSubPushEnvelopeSchema,
+	parseSdmDeviceResourceName,
+} from "./nest/types.ts";
 import { CloudflareEmailNotifier } from "./notifications/cloudflare-email.ts";
 import { resolveRuleConfig } from "./rules/evaluator.ts";
 import {
@@ -27,12 +32,13 @@ function resolveConfiguredDeviceId(raw: string | undefined): string | undefined 
 	if (!trimmed) {
 		return undefined;
 	}
-	return extractDeviceId(trimmed);
+	const deviceId = extractDeviceId(trimmed);
+	return isValidSdmDeviceId(deviceId) ? deviceId : undefined;
 }
 
 function resolvePubSubAuthMode(env: Cloudflare.Env): "both" | "oidc" | "shared-token" | "none" {
 	const hasOidc = Boolean(
-		env.PUBSUB_OIDC_AUDIENCE?.trim() || env.PUBSUB_SERVICE_ACCOUNT_EMAIL?.trim(),
+		env.PUBSUB_OIDC_AUDIENCE?.trim() && env.PUBSUB_SERVICE_ACCOUNT_EMAIL?.trim(),
 	);
 	const hasSharedToken = Boolean(env.PUBSUB_VERIFICATION_TOKEN?.trim());
 	if (hasOidc && hasSharedToken) {
@@ -144,7 +150,35 @@ export default {
 				);
 			}
 
-			const deviceId = extractDeviceId(event.resourceUpdate.name);
+			const parsedResource = parseSdmDeviceResourceName(event.resourceUpdate.name);
+			if (!parsedResource) {
+				logger.warn(
+					{ resourceName: event.resourceUpdate.name, eventId: event.eventId },
+					"Ignoring Pub/Sub event with invalid SDM resource name",
+				);
+				return Response.json(
+					{ ok: true, action: "ignored", reason: "invalid_resource_name" },
+					{ status: 200 },
+				);
+			}
+
+			const configuredProjectId = env.SDM_PROJECT_ID?.trim();
+			if (configuredProjectId && parsedResource.projectId !== configuredProjectId) {
+				logger.warn(
+					{
+						projectId: parsedResource.projectId,
+						configuredProjectId,
+						eventId: event.eventId,
+					},
+					"Ignoring Pub/Sub event for non-configured SDM project",
+				);
+				return Response.json(
+					{ ok: true, action: "ignored", reason: "project_filtered" },
+					{ status: 200 },
+				);
+			}
+
+			const deviceId = parsedResource.deviceId;
 			const allowedDeviceId = resolveConfiguredDeviceId(env.NEST_DEVICE_ID);
 			if (allowedDeviceId && deviceId !== allowedDeviceId) {
 				logger.debug(

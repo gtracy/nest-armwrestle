@@ -229,4 +229,25 @@ describe("SdmClient", () => {
 			);
 		});
 	});
+
+	it("rejects mismatched project resource names and invalid device IDs", async () => {
+		const cache = new InMemoryTokenCache();
+		await cache.set({ accessToken: "cached-token", expiresAtMs: Date.now() + 3_600_000 });
+		const fetchFn = vi.fn<typeof fetch>();
+		const client = makeClient(fetchFn, cache);
+
+		await expect(
+			client.getThermostat("enterprises/other-project/devices/thermo-1"),
+		).rejects.toThrow(/Invalid SDM device resource name/);
+
+		await expect(
+			client.executeCommand("thermo-1?foo=bar", {
+				command: "sdm.devices.commands.ThermostatTemperatureSetpoint.SetHeat",
+				params: { heatCelsius: 20 },
+			}),
+		).rejects.toThrow(/Invalid SDM device ID/);
+
+		await expect(client.getThermostat("../other")).rejects.toThrow(/Invalid SDM device ID/);
+		expect(fetchFn).not.toHaveBeenCalled();
+	});
 });

@@ -103,7 +103,7 @@ Google discontinued Google-hosted `projects/sdm-prod/topics/...` topics on Novem
        --quiet
      ```
 
-   - **Hardened OIDC (optional):** Re-run `npm run setup` and choose Hardened OIDC to verify Google-signed RS256 OIDC JWTs via a dedicated GCP push service account (`--push-auth-service-account` + `--push-auth-token-audience`).
+   - **Hardened OIDC (recommended for production):** Re-run `npm run setup` and choose Hardened OIDC to verify Google-signed RS256 OIDC JWTs via a dedicated GCP push service account (`--push-auth-service-account` + `--push-auth-token-audience`; both `PUBSUB_OIDC_AUDIENCE` and `PUBSUB_SERVICE_ACCOUNT_EMAIL` must be set together). Unlike `?token=` in Quick Start, OIDC avoids placing a shared secret in the push URL query string where it can appear in HTTP access logs or Workers Observability traces.
 
 ### 5. Verify Everything End-to-End
 

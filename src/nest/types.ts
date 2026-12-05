@@ -61,12 +61,35 @@ export const SdmListDevicesResponseSchema = z.object({
 	devices: z.array(SdmDeviceSchema).optional().default([]),
 });
 
+const SDM_ID_SEGMENT_PATTERN = /^[A-Za-z0-9_-]+$/;
+const SDM_DEVICE_RESOURCE_NAME_PATTERN =
+	/^enterprises\/([A-Za-z0-9_-]+)\/devices\/([A-Za-z0-9_-]+)$/;
+
+export function isValidSdmDeviceId(deviceId: string): boolean {
+	return SDM_ID_SEGMENT_PATTERN.test(deviceId);
+}
+
+export function parseSdmDeviceResourceName(
+	resourceName: string,
+): { projectId: string; deviceId: string } | null {
+	const match = SDM_DEVICE_RESOURCE_NAME_PATTERN.exec(resourceName);
+	if (!match?.[1] || !match[2]) {
+		return null;
+	}
+	return { projectId: match[1], deviceId: match[2] };
+}
+
 export const SdmResourceUpdateEventSchema = z.object({
 	eventId: z.string().min(1),
 	timestamp: z.string().min(1),
 	resourceUpdate: z
 		.object({
-			name: z.string().min(1),
+			name: z
+				.string()
+				.regex(
+					SDM_DEVICE_RESOURCE_NAME_PATTERN,
+					"Resource name must match enterprises/<projectId>/devices/<deviceId>",
+				),
 			traits: ThermostatTraitsSchema.optional(),
 		})
 		.optional(),
