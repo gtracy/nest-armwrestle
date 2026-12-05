@@ -158,6 +158,30 @@ describe("decodePubSubEvent", () => {
 			}),
 		).toThrow();
 	});
+
+	it("throws on malformed or path-traversal resourceUpdate.name", () => {
+		for (const badName of [
+			"thermo-1",
+			"enterprises/proj-1/devices/dev-1?foo=bar",
+			"enterprises/proj-1/devices/../other",
+			"enterprises/proj-1/devices/dev-1#frag",
+		]) {
+			expect(() =>
+				decodePubSubEvent({
+					message: {
+						data: encodeUtf8Base64(
+							JSON.stringify({
+								eventId: "evt-bad-name",
+								timestamp: "2026-11-28T20:00:00Z",
+								resourceUpdate: { name: badName },
+							}),
+						),
+						messageId: "msg-bad-name",
+					},
+				}),
+			).toThrow();
+		}
+	});
 });
 
 describe("verifyPubSubRequest", () => {
@@ -169,6 +193,21 @@ describe("verifyPubSubRequest", () => {
 		const req = new Request(expectedAudience, { method: "POST" });
 		const result = await verifyPubSubRequest(req, {});
 		expect(result).toEqual({ ok: false, reason: "auth_not_configured" });
+	});
+
+	it("fails closed when OIDC configuration is partial (missing audience or email)", async () => {
+		const req = new Request(expectedAudience, {
+			method: "POST",
+			headers: { Authorization: "Bearer some.jwt.token" },
+		});
+		expect(await verifyPubSubRequest(req, { expectedAudience })).toEqual({
+			ok: false,
+			reason: "incomplete_oidc_config",
+		});
+		expect(await verifyPubSubRequest(req, { expectedServiceAccountEmail: expectedEmail })).toEqual({
+			ok: false,
+			reason: "incomplete_oidc_config",
+		});
 	});
 
 	it("verifies a real RS256 OIDC JWT signed with Web Crypto against mocked Google JWKS", async () => {
