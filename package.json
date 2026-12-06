@@ -27,7 +27,7 @@
 	"devDependencies": {
 		"@biomejs/biome": "^2.6.9",
 		"@cloudflare/vite-plugin": "beta",
-		"@cloudflare/vitest-plugin": "^1.10.0",
+		"@cloudflare/vitest-plugin": "^1.10.2",
 		"@types/node": "^26.6.11",
 		"cf": "^1.0.0-rc.7",
 		"tsx": "^4.19.0",
