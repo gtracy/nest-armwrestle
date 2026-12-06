@@ -247,7 +247,16 @@ export async function verifyPubSubRequest(
 	const expectedEmail = config.expectedServiceAccountEmail?.trim() || undefined;
 	const sharedToken = config.sharedToken?.trim() || undefined;
 
-	const hasOidcConfig = Boolean(expectedAudience || expectedEmail);
+	const hasPartialOidcConfig = Boolean(expectedAudience) !== Boolean(expectedEmail);
+	if (hasPartialOidcConfig) {
+		log.error(
+			{},
+			"Partial Pub/Sub OIDC configuration (both audience and service account email are required); failing closed",
+		);
+		return { ok: false, reason: "incomplete_oidc_config" };
+	}
+
+	const hasOidcConfig = Boolean(expectedAudience && expectedEmail);
 	const hasSharedTokenConfig = Boolean(sharedToken);
 
 	if (!hasOidcConfig && !hasSharedTokenConfig) {

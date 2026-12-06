@@ -1,6 +1,8 @@
 import { z } from "zod";
 import { type AppLogger, createLogger } from "../lib/logger.ts";
 import {
+	isValidSdmDeviceId,
+	parseSdmDeviceResourceName,
 	SdmDeviceSchema,
 	SdmListDevicesResponseSchema,
 	type SdmThermostatCommand,
@@ -227,7 +229,14 @@ export class SdmClient {
 	private resolveDeviceResourceName(deviceNameOrId: string): string {
 		const cleaned = deviceNameOrId.replace(/^\/+/, "");
 		if (cleaned.startsWith("enterprises/")) {
+			const parsed = parseSdmDeviceResourceName(cleaned);
+			if (!parsed || parsed.projectId !== this.projectId) {
+				throw new Error("Invalid SDM device resource name for configured project");
+			}
 			return cleaned;
+		}
+		if (!isValidSdmDeviceId(cleaned)) {
+			throw new Error("Invalid SDM device ID");
 		}
 		return `enterprises/${this.projectId}/devices/${cleaned}`;
 	}

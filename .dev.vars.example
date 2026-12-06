@@ -18,9 +18,11 @@ EMAIL_TO=you@example.com
 ADMIN_API_TOKEN=replace-with-random-admin-token
 
 # --- Pub/Sub Webhook Auth (choose Quick Start OR Hardened OIDC — or both) ---
-# Quick Start (recommended for 5-minute setup): shared secret appended as ?token=<value> on the push URL
+# Quick Start (recommended for 5-minute setup): shared secret appended as ?token=<value> on the push URL.
+# Note: URL query parameters may appear in HTTP access logs, Workers Observability traces, and GCP Pub/Sub config;
+# prefer Hardened OIDC (both fields below) for production.
 PUBSUB_VERIFICATION_TOKEN=replace-with-random-secret
-# Hardened (optional): Google-signed OIDC JWT verified against Google JWKS
+# Hardened (recommended for production): Google-signed OIDC JWT verified against Google JWKS (both required together)
 PUBSUB_OIDC_AUDIENCE=
 PUBSUB_SERVICE_ACCOUNT_EMAIL=
 
