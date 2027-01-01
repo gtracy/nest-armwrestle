@@ -1,9 +1,8 @@
 name: deploy to prod
 
 on:
-  push:
-    tags:
-      - "*"
+  release:
+    types: [published]
   workflow_dispatch:
 
 permissions:
