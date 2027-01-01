@@ -28,7 +28,7 @@
 		"@biomejs/biome": "^2.6.12",
 		"@cloudflare/vite-plugin": "^2.2.3",
 		"@cloudflare/vitest-plugin": "^1.12.1",
-		"@types/node": "^26.6.11",
+		"@types/node": "^26.6.12",
 		"cf": "^1.4.0",
 		"tsx": "^4.19.0",
 		"typescript": "^7.1.2",
